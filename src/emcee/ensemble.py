@@ -241,6 +241,22 @@ class EnsembleSampler(object):
     def iteration(self):
         return self.backend.iteration
 
+    def _get_move_states(self):
+        """Snapshot the internal state of every move in the schedule."""
+        return [move.get_state() for move in self._moves]
+
+    def _set_move_states(self, move_state):
+        """Restore move state previously stored in a :class:`State`."""
+        if move_state is None:
+            return
+        try:
+            states = list(move_state)
+        except TypeError:
+            # An unrecognized/opaque payload: leave the moves as they are.
+            return
+        for move, state in zip(self._moves, states):
+            move.set_state(state)
+
     def reset(self):
         """
         Reset the bookkeeping parameters
@@ -334,6 +350,12 @@ class EnsembleSampler(object):
             state.random_state = rstate0
         self.random_state = state.random_state
 
+        # Restore any checkpointed internal state of the moves (e.g. the
+        # coordinate counter of a sequential Gaussian proposal). This is
+        # what allows a sampler rebuilt from a copied State to reproduce the
+        # uninterrupted path, rather than restarting move-specific counters.
+        self._set_move_states(state.move_state)
+
         # If the initial log-probabilities were not provided, calculate them
         # now.
         if log_prob0 is not None:
@@ -411,6 +433,11 @@ class EnsembleSampler(object):
 
                     if tune:
                         move.tune(state, accepted)
+
+                    # Attach a fresh snapshot of every move's internal state
+                    # to the state so that the yielded/saved State is fully
+                    # sufficient to rebuild an independent continuation.
+                    state.move_state = self._get_move_states()
 
                     # Save the new step
                     if store and (i + 1) % checkpoint_step == 0:

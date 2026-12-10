@@ -9,6 +9,22 @@ class Move(object):
     def tune(self, state, accepted):
         pass
 
+    def get_state(self):
+        """Return a serializable snapshot of the move's internal state.
+
+        Moves whose proposal has no persistent runtime state (the common
+        case) do not need to override this. Moves that keep state across
+        steps -- for example the coordinate counter of a sequential Gaussian
+        proposal -- should return a deep-copyable object that can later be
+        passed to :meth:`set_state` on a freshly built move so that a sampler
+        rebuilt from a saved :class:`emcee.State` continues identically.
+        """
+        return None
+
+    def set_state(self, state):
+        """Restore internal state previously produced by :meth:`get_state`."""
+        return None
+
     def update(self, old_state, new_state, accepted, subset=None):
         """Update a given subset of the ensemble with an accepted proposal
 

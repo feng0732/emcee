@@ -32,6 +32,23 @@ class MHMove(Move):
         self.ndim = ndim
         self.get_proposal = proposal_function
 
+    def get_state(self):
+        # Delegate checkpointing to a stateful proposal function (e.g. the
+        # coordinate counter of a sequential Gaussian proposal) when it
+        # implements the same state protocol. Plain function proposals are
+        # stateless and report ``None``.
+        proposal = self.get_proposal
+        if hasattr(proposal, "get_state"):
+            return proposal.get_state()
+        return None
+
+    def set_state(self, state):
+        if state is None:
+            return
+        proposal = self.get_proposal
+        if hasattr(proposal, "set_state"):
+            proposal.set_state(state)
+
     def propose(self, model, state):
         """Use the move to generate a proposal and compute the acceptance
 

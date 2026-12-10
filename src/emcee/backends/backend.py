@@ -33,6 +33,7 @@ class Backend(object):
         self.log_prob = np.empty((0, self.nwalkers), dtype=self.dtype)
         self.blobs = None
         self.random_state = None
+        self.move_state = None
         self.initialized = True
 
     def has_blobs(self):
@@ -125,6 +126,7 @@ class Backend(object):
             log_prob=self.get_log_prob(discard=it - 1)[0],
             blobs=blobs,
             random_state=self.random_state,
+            move_state=self.move_state,
         )
 
     def get_autocorr_time(self, discard=0, thin=1, **kwargs):
@@ -228,6 +230,7 @@ class Backend(object):
             self.blobs[self.iteration, :] = state.blobs
         self.accepted += accepted
         self.random_state = state.random_state
+        self.move_state = state.move_state
         self.iteration += 1
 
     def __enter__(self):

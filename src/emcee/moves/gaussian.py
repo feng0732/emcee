@@ -81,6 +81,26 @@ class _isotropic_proposal(object):
             )
         self.mode = mode
 
+    def get_state(self):
+        # The sequential mode keeps a counter of the coordinate that will
+        # be updated on the next call. This counter is the only piece of
+        # proposal state that is not captured by the random-number generator
+        # state, so it must travel with the saved sampling state to make
+        # continuation equivalent to an uninterrupted run. The vector and
+        # random modes are stateless and report ``None``.
+        if self.mode != "sequential":
+            return None
+        return {"index": int(self.index)}
+
+    def set_state(self, state):
+        if state is None:
+            return
+        if isinstance(state, dict):
+            self.index = int(state["index"])
+        else:
+            # Also accept the bare counter for convenience/backwards compat.
+            self.index = int(state)
+
     def get_factor(self, rng):
         if self._log_factor is None:
             return 1.0

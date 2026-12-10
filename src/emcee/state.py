@@ -23,12 +23,25 @@ class State(object):
             position. The value is only returned if lnpostfn returns blobs too.
         random_state (Optional): The current state of the random number
             generator.
+        move_state (Optional): The serialized internal state of the moves used
+            by the sampler (for example the coordinate counter of a
+            ``"sequential"`` :class:`GaussianMove`). This is carried along with
+            the rest of the sampling state so that a sampler rebuilt from a
+            copied :class:`State` can continue exactly where the previous
+            sampler stopped. It is not part of the backwards-compatible tuple
+            unpacking.
     """
 
-    __slots__ = "coords", "log_prob", "blobs", "random_state"
+    __slots__ = "coords", "log_prob", "blobs", "random_state", "move_state"
 
     def __init__(
-        self, coords, log_prob=None, blobs=None, random_state=None, copy=False
+        self,
+        coords,
+        log_prob=None,
+        blobs=None,
+        random_state=None,
+        copy=False,
+        move_state=None,
     ):
         dc = deepcopy if copy else lambda x: x
 
@@ -37,12 +50,14 @@ class State(object):
             self.log_prob = dc(coords.log_prob)
             self.blobs = dc(coords.blobs)
             self.random_state = dc(coords.random_state)
+            self.move_state = dc(getattr(coords, "move_state", None))
             return
 
         self.coords = dc(np.atleast_2d(coords))
         self.log_prob = dc(log_prob)
         self.blobs = dc(blobs)
         self.random_state = dc(random_state)
+        self.move_state = dc(move_state)
 
     def __len__(self):
         if self.blobs is None:
@@ -50,8 +65,15 @@ class State(object):
         return 4
 
     def __repr__(self):
-        return "State({0}, log_prob={1}, blobs={2}, random_state={3})".format(
-            self.coords, self.log_prob, self.blobs, self.random_state
+        return (
+            "State({0}, log_prob={1}, blobs={2}, random_state={3}, "
+            "move_state={4})".format(
+                self.coords,
+                self.log_prob,
+                self.blobs,
+                self.random_state,
+                self.move_state,
+            )
         )
 
     def __iter__(self):

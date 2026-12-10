@@ -3,6 +3,7 @@
 from __future__ import division, print_function
 
 import os
+import pickle
 from tempfile import NamedTemporaryFile
 
 import numpy as np
@@ -200,6 +201,19 @@ class HDFBackend(Backend):
             ]
         return elements if len(elements) else None
 
+    @property
+    def move_state(self):
+        # Opaque checkpoint of the moves' runtime state (a list aligned with
+        # the sampler's move schedule). It is stored as a pickled byte array
+        # so that arbitrary move state can be round-tripped. Files written by
+        # older versions have no such attribute and report ``None``.
+        with self.open() as f:
+            attrs = f[self.name].attrs
+            if "move_state" not in attrs:
+                return None
+            raw = np.asarray(attrs["move_state"], dtype=np.uint8).tobytes()
+        return pickle.loads(raw)
+
     def grow(self, ngrow, blobs):
         """Expand the storage space by some number of samples
 
@@ -263,6 +277,10 @@ class HDFBackend(Backend):
 
             for i, v in enumerate(state.random_state):
                 g.attrs["random_state_{0}".format(i)] = v
+
+            if state.move_state is not None:
+                payload = pickle.dumps(state.move_state)
+                g.attrs["move_state"] = np.frombuffer(payload, dtype=np.uint8)
 
             g.attrs["iteration"] = iteration + 1
 
