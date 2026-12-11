@@ -651,16 +651,67 @@ class _FunctionWrapper(object):
 
 
 def walkers_independent(coords):
+    """Check that the walker positions span every parameter dimension.
+
+    The criterion is the condition number of the centered coordinate
+    matrix after each column has been scaled to unit norm: the walkers are
+    independent when that condition number is at most ``1e8``.
+
+    The decision is invariant to translating all of the walkers by the same
+    vector (for example, shifting the whole cloud to very large absolute
+    coordinates) and to rescaling individual dimensions (for example,
+    converting units).  The centering and normalization are evaluated in
+    extended precision after an overflow-safe per-dimension scaling, so
+    that small but real differences between walkers are not erased by
+    catastrophic cancellation and legitimate finite inputs at the extremes
+    of the floating-point range are not rejected because an intermediate
+    reduction overflowed.
+    """
+    coords = np.asarray(coords)
     if not np.all(np.isfinite(coords)):
         return False
-    C = coords - np.mean(coords, axis=0)[None, :]
+
+    # Use extended precision for the numerical work when it is available.
+    # This preserves small inter-walker differences at large absolute
+    # coordinates and gives the reductions a much wider exponent range.
+    C = coords.astype(np.longdouble)
+    if C.ndim != 2 or C.shape[0] == 0 or C.shape[1] == 0:
+        return False
+
+    # Scale each dimension by its largest absolute coordinate.  This is a
+    # per-dimension unit conversion that the condition-number test is
+    # invariant to, and it bounds every entry so that the mean and the
+    # sums of squares below cannot overflow (or be dominated by rounding).
+    C_colscale = np.amax(np.abs(C), axis=0)
+    if np.any(C_colscale == 0):
+        # A dimension that is identically zero cannot be explored.
+        return False
+    C = C / C_colscale[None, :]
+
+    # Center the cloud.  Centering removes the common translation and makes
+    # the test depend only on the relative positions of the walkers.
+    C = C - np.mean(C, axis=0, keepdims=True)
+
+    # Normalize the columns by their largest centered magnitude and then by
+    # their L2 norm.  The first step keeps the subsequent squaring safe and
+    # the second makes every column have unit norm, so the condition number
+    # reflects the linear dependence structure rather than the units of each
+    # parameter.
     C_colmax = np.amax(np.abs(C), axis=0)
     if np.any(C_colmax == 0):
+        # A constant centered column is linearly dependent on the others.
         return False
-    C /= C_colmax
-    C_colsum = np.sqrt(np.sum(C**2, axis=0))
-    C /= C_colsum
-    return np.linalg.cond(C.astype(float)) <= 1e8
+    C = C / C_colmax[None, :]
+
+    C_colsum = np.sqrt(np.sum(C * C, axis=0))
+    if np.any(C_colsum == 0):
+        return False
+    C = C / C_colsum[None, :]
+
+    # ``numpy.linalg.cond`` only supports standard floating-point types, and
+    # the normalized columns have entries of order one, so casting back to
+    # float64 preserves the condition-number estimate at the ``1e8`` limit.
+    return bool(np.linalg.cond(C.astype(np.float64)) <= 1e8)
 
 
 def walkers_independent_cov(coords):
